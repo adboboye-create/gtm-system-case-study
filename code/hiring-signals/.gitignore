@@ -1,0 +1,5 @@
+.treg/
+.env
+output/
+*.csv
+__pycache__/

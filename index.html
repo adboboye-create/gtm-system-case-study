@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTM system case study</title>
+<meta name="claude:search" content="A GTM engineering case study of an outbound system for a Swiss cybersecurity startup: hiring signals from job postings, Clay qualification and scoring, n8n lead routing to a Google Sheet and a HubSpot pipeline. Sections cover the company and problem, ICP and signals, a whiteboard-style system map, the build, what worked and broke with real numbers, and next steps. Black and white with concrete grey and one yellow highlight.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f1f1ee);--mute:light-dark(#55554f,#b4b4ae);--con:light-dark(#d8d8d4,#2c2c2a);--line:light-dark(#111,#f1f1ee);--y:#ffe600;--card:light-dark(#fff,#222220)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:18ch}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:18px;max-width:28ch}
+h3{font-size:18px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;color:var(--mute);margin-top:16px}
+.meta{font-size:14px;color:var(--mute);margin-top:14px}
+.kicker{font-size:15px;color:var(--mute);margin-bottom:10px}
+.con{background:var(--con)}
+.dark{background:var(--ink);color:var(--bg)}.dark .kicker,.dark .lede{color:var(--con)}
+code{font:14px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);padding:16px;margin:0}
+nav{display:flex;gap:20px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--line);font-size:15px}
+nav a{color:var(--ink);flex:none;text-decoration:none;border-bottom:1px solid transparent}
+nav a:hover,nav a:focus-visible{border-color:var(--ink)}
+html{scroll-padding-top:24px}
+
+/* diagram */
+.flow{margin-top:36px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 28px;align-items:center}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:10px 0}
+.node{background:var(--card);border:1.5px solid var(--line);padding:14px 16px;width:150px;min-height:100px;display:flex;flex-direction:column;justify-content:space-between}
+.node b{font-weight:700;font-size:15px;line-height:1.2}
+.node span{font-size:13px;color:var(--mute)}
+.node.src{background:var(--ink);color:var(--bg)}.node.src span{color:var(--con)}
+.node.out{background:var(--con)}
+.node.y{background:var(--y);color:#111;border-color:#111}.node.y span{color:#333}
+.arr{width:26px;height:2px;background:var(--line);position:relative;flex:none}
+.arr::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:7px solid var(--line);border-right:0}
+.routes{display:grid;gap:10px;border-left:2px solid var(--line);padding-left:20px;position:relative}
+.routes::before{content:"";position:absolute;left:-30px;top:50%;width:28px;height:2px;background:var(--line)}
+.rt{border:1.5px solid var(--line);padding:10px 14px;width:190px;background:var(--card)}
+.rt b{display:block;font-size:15px}.rt span{font-size:13px;color:var(--mute)}
+.rt.hot{background:var(--y);color:#111;border-color:#111}.rt.hot span{color:#333}
+.legend{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:18px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border:1.5px solid var(--line);vertical-align:-2px;margin-right:6px}
+@media(max-width:900px){.flow{grid-template-columns:1fr}.routes{border-left:0;padding-left:0;margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.routes::before{display:none}.rt{width:auto}}
+@media(max-width:520px){.chain{flex-direction:column;align-items:stretch}.node{width:auto;min-height:0}.arr{width:2px;height:18px;margin-left:24px}.arr::after{right:-4px;top:auto;bottom:-1px;border:5px solid transparent;border-top:7px solid var(--line);border-bottom:0}}
+
+/* figures */
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:28px;margin-top:8px}
+.fig b{display:block;font-size:clamp(36px,4.5vw,52px);font-weight:500;line-height:1}
+.fig span{font-size:15px;color:var(--mute)}
+.dark .fig span{color:var(--con)}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700}
+.tag{display:inline-block;padding:1px 8px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.tag.hot{background:var(--y);color:#111;border-color:#111}
+
+/* bars */
+.bars{display:grid;gap:14px;margin:18px 0 20px;max-width:820px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:15px}
+.bar em{font-style:normal;font-weight:700;text-align:right}
+.track{background:var(--bg);border:1.5px solid var(--line);height:30px}
+.fill{height:100%;background:var(--ink);min-width:3px}
+.fill.ok{background:var(--y)}
+@media(max-width:520px){.bar{grid-template-columns:minmax(0,1fr) 4em}.bar .track{grid-column:1/-1;grid-row:2}}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:28px}
+.steps div{border-top:1.5px solid var(--line);padding-top:14px}
+ul{margin:0;padding-left:18px}li{margin-bottom:8px;max-width:68ch}
+footer{font-size:14px;color:var(--mute)}
+
+.map{display:grid;gap:44px;margin-top:28px}
+.lane h3{font-size:15px;font-weight:700;margin-bottom:12px}
+.pills{display:flex;flex-wrap:wrap;gap:10px 0;align-items:center}
+.pill{border:1.5px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;background:var(--card)}
+.pill.y{background:var(--y);color:#111;border-color:#111}
+.node.hol{background:transparent;border-style:dashed}
+.node.dec{background:var(--con)}
+.build{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+.build div{border:1.5px solid var(--line);padding:18px;background:var(--card)}
+.build b{display:block;font-size:17px;margin-bottom:6px}
+.build span{display:block;font-size:14px;color:var(--mute);margin-top:8px}
+a{color:inherit}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="in">
+  <h1>GTM system case study: from a hiring signal to a deal</h1>
+  <p class="lede">An outbound system for a Swiss cybersecurity startup, built in two weeks. Job postings that name the problem start it. Clay qualifies the account, scores it and finds one decision maker. n8n routes every lead into a sheet the team works from, and HubSpot carries qualified contacts through to a deal. Every stage has run on real data.</p>
+  <p class="meta">December 2026 · Python, Clay (tables, Audiences, Workflows), n8n Cloud, Google Sheets, HubSpot, Claude Code</p>
+  <div class="figs" style="margin-top:32px">
+   <div class="fig"><b>852</b><span>accounts scanned for hiring signals</span></div>
+   <div class="fig"><b>44</b><span>accounts scored by a Clay Workflow: 34 Tier 1, 10 Nurture</span></div>
+   <div class="fig"><b>16 / 16</b><span>leads routed by n8n into the sheet</span></div>
+   <div class="fig"><b>11</b><span>contacts pushed to HubSpot, where a test lead went all the way to closed won</span></div>
+  </div>
+ </div>
+</header>
+
+<nav aria-label="Sections"><a href="#company">Company and problem</a><a href="#icp">ICP and signals</a><a href="#system">The system</a><a href="#build">The build</a><a href="#results">What worked and what broke</a><a href="#next">What I would do next</a></nav>
+
+<section class="band con" id="company">
+ <div class="in two">
+  <div>
+   <h2>The company sells proof that DDoS protection works</h2>
+   <p>The startup runs controlled DDoS tests against a customer's own systems, using real devices and smartphones instead of datacenter IPs, and delivers a signed report a regulator can read. Its buyers are regulated: Swiss banks under FINMA, and banks, insurers and payment firms in Germany, Austria and Liechtenstein under DORA. Both rules ask them to test their resilience, not just own a protection product.</p>
+  </div>
+  <div>
+   <h2>The GTM problem: a new product, no customers, a narrow market</h2>
+   <ul>
+    <li>No customer yet, so there's no reference and no lookalike list to copy.</li>
+    <li>Fewer than a thousand fitting companies across four countries, so spraying a list would burn it.</li>
+    <li>The buyer (a CISO or head of resilience) is busy and sceptical. Outreach has to arrive when the problem is visibly on their desk.</li>
+   </ul>
+   <p>The system's job is to find that moment, reach one right person per company, and hand them to sales with the reason attached.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="icp">
+ <div class="in">
+  <h2>Who we target and the signal that says "now"</h2>
+  <div class="two">
+   <div>
+    <h3>ICP by segment</h3>
+    <table>
+     <thead><tr><th>Segment</th><th>Who</th><th>Motion</th></tr></thead>
+     <tbody>
+      <tr><td><span class="tag hot">A</span></td><td>Swiss banks in FINMA categories 1 to 3; DORA banks in DE, AT, LI</td><td>Direct outbound</td></tr>
+      <tr><td><span class="tag">B</span></td><td>Insurers, fintechs, market infrastructure, IT providers to banks</td><td>Only with a live signal</td></tr>
+      <tr><td><span class="tag">C</span></td><td>Energy, telecom, public bodies</td><td>Events and partners, no cold email</td></tr>
+      <tr><td><span class="tag">Out</span></td><td>Healthcare, e-commerce, SaaS, or below the size floor</td><td>Dropped</td></tr>
+     </tbody>
+    </table>
+    <p class="meta">The size floor follows the regulation: FINMA's testing rule skips categories 4 and 5, and NIS2 starts at 50 staff.</p>
+   </div>
+   <div>
+    <h3>Signals I chose, and why</h3>
+    <table>
+     <thead><tr><th>Signal</th><th>Why it matters</th></tr></thead>
+     <tbody>
+      <tr><td><span class="tag hot">Job posting</span></td><td>A posting that names DDoS, WAF, red team, TIBER or operational resilience is a public, dated admission of the exact problem. It also names the vendors in their stack.</td></tr>
+      <tr><td><span class="tag hot">New leader</span></td><td>A newly appointed CISO or resilience head reviews the programme in their first months. Only an external hire counts.</td></tr>
+     </tbody>
+    </table>
+    <p class="meta">Who gets the message: the head of the hiring function, defaulting to the CISO. Technical users like network engineers aren't contacted, because they point to a tech stack, not a budget.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band con" id="system">
+ <div class="in">
+  <h2>The system in three stages</h2>
+  <p>Exported from the Claude Whiteboard. Blue marks what's live and tested with real rows, grey marks a source, decision or exit, and the outlined box is designed but not built yet.</p>
+  <figure style="margin:28px 0 0"><img src="gtm-system-whiteboard.png" width="3124" height="2100" style="width:100%;height:auto;display:block;border:1.5px solid var(--line);background:#fff" alt="Whiteboard of the GTM system in three stages: find the signal and qualify the account, find the person and route the lead, and hand off in HubSpot from contact to deal."></figure>
+  <div class="steps" style="margin-top:40px">
+   <div><h3>Signal</h3><p>Each week a Python pipeline reads public job feeds, classifies postings with 176 EN, DE and FR keywords in a fixed rule order, and writes a digest. Anything unclear goes to a person.</p></div>
+   <div><h3>Qualify</h3><p>Clay pulls companies by country, industry and size. An AI column assigns the segment, and formulas apply the size floor, regulation and exclusions. Only accounts that pass are scored.</p></div>
+   <div><h3>Score and route</h3><p>A Clay Workflow on an Audiences segment scores each account (segment 40, regulation 20, open postings 20, size 20) and routes it to Tier 1 (70+), Nurture or Review.</p></div>
+   <div><h3>Reach</h3><p>One decision maker per company, then an email waterfall. Leads go to n8n, which routes them and logs every run. Contacts with an email are created in HubSpot.</p></div>
+   <div><h3>Hand off</h3><p>HubSpot turns a flagged lead into an MQL with an owner and a call task, and an SQL into a deal with an amount set by company size.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="build">
+ <div class="in">
+  <h2>The build, part by part</h2>
+  <div class="build">
+   <div><b>Repo: the Context OS</b>ICP, personas, signal rules, messaging, decisions log, weekly work log and all scripts in Git. Every rule change is logged with its reason.<span>Private repo; walkthrough on request</span></div>
+   <div><b>Clay table: W1 resilience posting</b>Companies, Postings, Leaders and Contacts tables: AI segment, gates, regulation, fit_score, n8n body and an HTTP column that posts to n8n.<span>1,461 companies, 47 contacts, 16 sent to n8n</span></div>
+   <div><b>Clay Audience and Workflow</b>Accounts loaded into Audiences, a dynamic ICP segment, and two Workflows: account scoring and decision-maker enrichment and routing.<span>44 accounts, 24 decision makers</span></div>
+   <div><b>HubSpot pipeline</b>A dedicated deal pipeline with six stages, a lead flag property, a review list, and two workflows: Clay lead to MQL, and SQL to deal.<span>Tested end to end from lead to closed won</span></div>
+   <div><b>n8n workflow</b>Webhook with header auth, required-field checks, route decision, Google Sheets append with RAW cells, run log, and one end node per route.<span>9 nodes, 0 validation errors, live</span></div>
+   <div><b>Hiring-signal pipeline</b>Six Python scripts: ATS detection, collect, classify, dedupe and report, run each week with one command.<span>About 1,200 lines; $0.20 of paid data per run</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band dark" id="results">
+ <div class="in">
+  <h2>What worked and what broke, in real numbers</h2>
+  <div class="figs">
+   <div class="fig"><b>26</b><span>new signals at 17 accounts from 1,545 postings</span></div>
+   <div class="fig"><b>271</b><span>Clay credits (about $3.70) to segment 1,406 companies with AI</span></div>
+   <div class="fig"><b>50</b><span>credits to score 44 accounts, including one rescore</span></div>
+   <div class="fig"><b>11 / 23</b><span>work emails found for decision makers, 11 credits</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="in">
+  <div class="two">
+   <div>
+    <h3>Broke: every call returned 200, but 9 of 16 rows were missing</h3>
+    <p>Clay sent 16 leads to n8n at once. Simultaneous appends to one Google Sheet overwrote each other with no error.</p>
+    <div class="bars" style="max-width:none">
+     <div class="bar"><span>Parallel run</span><div class="track"><div class="fill" style="width:43.75%"></div></div><em>7</em></div>
+     <div class="bar"><span>Rate-limited, 1/s</span><div class="track"><div class="fill ok" style="width:100%"></div></div><em>16</em></div>
+    </div>
+    <p>Fix: a rate limit on the Clay column, then a resend of the 9 missing rows one at a time. Lesson: compare counts after every bulk run.</p>
+   </div>
+   <div>
+    <h3>Broke: one careers API turned "red team" into "team"</h3>
+    <p>A bank's job API matched any word of a phrase, so the first pilot run reported 1,084 false signals.</p>
+    <div class="bars" style="max-width:none">
+     <div class="bar"><span>First run, one bank</span><div class="track"><div class="fill" style="width:100%"></div></div><em>1,084</em></div>
+     <div class="bar"><span>Repeat run, all 5 pilot accounts</span><div class="track"><div class="fill ok" style="width:0.3%"></div></div><em>2</em></div>
+    </div>
+    <p>Fix: single-word terms on that API, with phrases moved to a licensed job-search fallback at about $0.002 a run.</p>
+   </div>
+   <div>
+    <h3>Broke: enriched headcounts sank real banks</h3>
+    <p>Clay's company enrichment gave banks with 201 to 500 staff headcounts as low as 1, so about a dozen lost their size points. Fix: score size from the LinkedIn size band and use the enriched count only for the 1,000+ bonus.</p>
+    <div class="bars" style="max-width:none">
+     <div class="bar"><span>Tier 1, first scoring</span><div class="track"><div class="fill" style="width:47.7%"></div></div><em>21</em></div>
+     <div class="bar"><span>Tier 1, after the fix</span><div class="track"><div class="fill ok" style="width:77.3%"></div></div><em>34</em></div>
+    </div>
+   </div>
+   <div>
+    <h3>Worked: a person's judgement became the rules</h3>
+    <p>The pilot sent 14 unclear postings to review. Their decisions became four written rules, and a dry run then matched the person exactly: 3 signals, 0 left in review. Unclear cases still go to a person rather than being guessed.</p>
+    <h3 style="margin-top:20px">Still open</h3>
+    <p>No real lead has reached the hot route yet. The top-scoring contacts are in Germany and Austria, where email lookups wait for a legal check.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band con" id="next">
+ <div class="in">
+  <h2>What I would do next</h2>
+  <div class="steps">
+   <div><h3>Close the loop</h3><p>Send each week's new signals straight into the Clay table with n8n, so no one has to import a CSV.</p></div>
+   <div><h3>Start the sequence</h3><p>Connect PlusVibe for email and LinkedIn touches, and sync replies back to HubSpot through n8n.</p></div>
+   <div><h3>Make failures visible</h3><p>Add an n8n error workflow that fills the Runs log's error column and alerts the owner.</p></div>
+   <div><h3>Scale carefully</h3><p>Clear the legal check for DE and AT emails, then grow from 44 scored accounts to the full ready list. Feed the reasons for won and lost deals back into the ICP each week.</p></div>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="in"><p>Account names, contact names, system URLs and IDs are left out on purpose. Every number comes from logged runs between 7 and 16 December 2026.</p></div>
+</footer>
+
+</body>
+</html>

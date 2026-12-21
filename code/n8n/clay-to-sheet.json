@@ -1,0 +1,532 @@
+{
+  "name": "Clay leads to Google Sheet",
+  "nodes": [
+    {
+      "id": "e107dabf-d4f2-4e6c-ab66-67365c27c2d1",
+      "name": "Webhook: Clay leads",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "c584628a-cf32-46d5-8aab-ddc02491b75f",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clay-leads",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "notes": "Clay sends one lead per POST. Header auth: pick your credential in n8n after import."
+    },
+    {
+      "id": "1eff6f5d-d712-472b-adbb-5a794aa949f8",
+      "name": "Check required fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bdfbd8d7-0071-43e6-926a-de880be7f126",
+              "name": "missing",
+              "value": "={{ ['fit_score', 'email', 'company'].filter(f => String($json.body[f] ?? '').trim() === '').join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "b67a5b92-38db-4fda-bc5a-436f6e48e522",
+              "name": "score",
+              "value": "={{ String($json.body.fit_score ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "96921083-9bfa-4517-9c66-054c36542b01",
+              "name": "score_ok",
+              "value": "={{ /^\\d+(\\.\\d+)?$/.test(String($json.body.fit_score ?? '').trim()) && Number(String($json.body.fit_score).trim()) <= 100 }}",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "notes": "Lists empty required fields and checks fit_score is a plain number from 0 to 100."
+    },
+    {
+      "id": "18eeede8-2719-4adf-8c33-de5e3d2f244a",
+      "name": "Decide route",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "064ddd4b-5559-421c-9f23-8aefad16856e",
+              "name": "route",
+              "value": "={{ $json.missing ? 'review' : !$json.score_ok ? 'review' : Number($json.score) >= 70 ? 'hot' : 'other' }}",
+              "type": "string"
+            },
+            {
+              "id": "f1283e20-ccac-4058-9fb2-05490af0a494",
+              "name": "reasons",
+              "value": "={{ $json.missing ? 'Missing: ' + $json.missing + '. Not scored.' : !$json.score_ok ? 'fit_score \"' + $json.score + '\" is not a number from 0 to 100. Not scored.' : Number($json.score) >= 70 ? 'fit_score ' + $json.score + ' is 70 or higher' : 'fit_score ' + $json.score + ' is below 70' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "hot = fit_score 70+, other = below 70, review = a required field is empty or fit_score is not a number 0-100."
+    },
+    {
+      "id": "1478adef-52ca-40d0-bf05-a9d1971797f4",
+      "name": "Append to Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "first_name": "={{ $('Webhook: Clay leads').item.json.body.first_name ?? '' }}",
+            "last_name": "={{ $('Webhook: Clay leads').item.json.body.last_name ?? '' }}",
+            "job_title": "={{ $('Webhook: Clay leads').item.json.body.job_title ?? '' }}",
+            "company": "={{ $('Webhook: Clay leads').item.json.body.company ?? '' }}",
+            "email": "={{ $('Webhook: Clay leads').item.json.body.email ?? '' }}",
+            "linkedin_url": "={{ $('Webhook: Clay leads').item.json.body.linkedin_url ?? '' }}",
+            "fit_score": "={{ $json.score_ok ? Number($json.score) : $json.score }}",
+            "route": "={{ $json.route }}",
+            "reasons": "={{ $json.reasons }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_name",
+              "displayName": "last_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "linkedin_url",
+              "displayName": "linkedin_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "route",
+              "displayName": "route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "notes": "Every lead, all three routes. Pick the spreadsheet and Google credential in n8n after import. RAW so text from Clay is never run as a formula."
+    },
+    {
+      "id": "9c3e7a51-6b2d-4f80-a1e4-3d5b8c7f2a96",
+      "name": "Log run",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Runs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_at": "={{ $now.toISO() }}",
+            "execution_id": "={{ $execution.id }}",
+            "route": "={{ $('Decide route').item.json.route }}",
+            "fit_score": "={{ $('Decide route').item.json.score }}",
+            "status": "ok",
+            "error_message": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_at",
+              "displayName": "run_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "route",
+              "displayName": "route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "notes": "One row per run in the Runs tab, after the lead is written. Same spreadsheet and Google credential as Append to Leads. error_message stays empty until an error workflow exists."
+    },
+    {
+      "id": "2dc505bc-92b6-46c7-98c0-538d7c74e8b9",
+      "name": "Split by route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "renameOutput": true,
+              "outputKey": "hot",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "b6b78989-44a1-4e2c-9004-032b7b43e313",
+                    "leftValue": "={{ $('Decide route').item.json.route }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "other",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c60d8c20-0401-4163-82d4-59f037141652",
+                    "leftValue": "={{ $('Decide route').item.json.route }}",
+                    "rightValue": "other",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "renameOutput": true,
+              "outputKey": "review",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "20e11c7e-6d8e-4b7d-8643-d94f46236430",
+                    "leftValue": "={{ $('Decide route').item.json.route }}",
+                    "rightValue": "review",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7aed287f-3f89-4f00-a659-c6546a87a99f",
+      "name": "Route: hot",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        100
+      ],
+      "parameters": {},
+      "notes": "End of hot branch. Add next steps here."
+    },
+    {
+      "id": "7fc0f265-f976-4f03-ade4-cc8aefab544d",
+      "name": "Route: other",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {},
+      "notes": "End of other branch."
+    },
+    {
+      "id": "5d0b7c1e-3a2f-4e8b-9c41-2f6a8d9e0b17",
+      "name": "Route: review",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        500
+      ],
+      "parameters": {},
+      "notes": "End of review branch. Rows need a human check in the sheet."
+    }
+  ],
+  "connections": {
+    "Webhook: Clay leads": {
+      "main": [
+        [
+          {
+            "node": "Check required fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check required fields": {
+      "main": [
+        [
+          {
+            "node": "Decide route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide route": {
+      "main": [
+        [
+          {
+            "node": "Append to Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Leads": {
+      "main": [
+        [
+          {
+            "node": "Log run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split by route": {
+      "main": [
+        [
+          {
+            "node": "Route: hot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route: other",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route: review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log run": {
+      "main": [
+        [
+          {
+            "node": "Split by route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false
+}
